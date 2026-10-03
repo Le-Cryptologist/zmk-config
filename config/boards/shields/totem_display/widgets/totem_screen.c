@@ -20,6 +20,9 @@
  *   row 47   what the newest thing on the line is called, in words
  *   corner   the recorder, bottom right
  *
+ * In game mode (config/game) the game draws the whole screen instead, and
+ * this one comes back when it ends.
+ *
  * SPDX-License-Identifier: MIT
  */
 
@@ -43,6 +46,9 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #if IS_ENABLED(CONFIG_ZMK_RECORDER)
 #include <zmk/events/recorder_state_changed.h>
 #include <zmk/recorder.h>
+#endif
+#if IS_ENABLED(CONFIG_ZMK_TOTEM_GAME)
+#include <zmk/game.h>
 #endif
 
 #include "key_names.h"
@@ -395,6 +401,7 @@ static struct {
 
     uint32_t anim_until; /* keep redrawing until this */
     bool blink;
+    bool game; /* the last frame was game mode's */
 } view;
 
 static sys_slist_t widgets = SYS_SLIST_STATIC_INIT(&widgets);
@@ -690,6 +697,22 @@ static void render(void) {
         return;
     }
 
+#if IS_ENABLED(CONFIG_ZMK_TOTEM_GAME)
+    {
+        int y0, y1;
+
+        view.game = zmk_game_frame(f.bits, now, &y0, &y1);
+        if (view.game) {
+            if (y1 >= y0) {
+                lv_area_t rows = {.x1 = 0, .y1 = y0, .x2 = SCREEN_W - 1, .y2 = y1};
+
+                lv_obj_invalidate_area(canvas, &rows);
+            }
+            return;
+        }
+    }
+#endif
+
     fb_unclip(&f);
     fb_unclip(&line);
     memset(f.bits, 0, STRIDE * SCREEN_H);
@@ -721,7 +744,13 @@ static void tick_cb(lv_timer_t *timer) {
     uint32_t now = k_uptime_get_32();
     bool blink = (now / BLINK_MS) % 2 == 0;
 
-    if (now < view.anim_until || blink != view.blink) {
+    /* Game mode draws every tick, and one more after it ends puts this
+       screen back. */
+    if (now < view.anim_until || blink != view.blink || view.game
+#if IS_ENABLED(CONFIG_ZMK_TOTEM_GAME)
+        || zmk_game_is_active()
+#endif
+    ) {
         render();
     }
 }

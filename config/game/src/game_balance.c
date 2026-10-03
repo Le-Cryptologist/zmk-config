@@ -24,7 +24,7 @@
 #define RESET_MS 2000
 #define STEP_MS 16
 #define SUB 1024 /* fine, because a slow wind is a very small number per step */
-#define BEAM_Y (GAME_PLAY_H - 14)
+#define BEAM_Y(g) ((g)->play_h - 14)
 #define BEAM_X0 8
 #define BEAM_W (GAME_W - 2 * BEAM_X0)
 #define ZONE_HW 12 /* half-width of the scoring zone, px */
@@ -141,22 +141,21 @@ static void balance_draw(struct game *g, struct game_fb *f) {
     struct balance *b = B(g);
     int px = (int)(b->x / SUB);
     int left = ROUND_MS - (int)b->elapsed;
-    char buf[8];
+    int beam = BEAM_Y(g);
 
-    /* The clock, as a bar across the top that empties. */
-    fb_frame(f, 2, 2, GAME_W - 4, 4, 1);
-    fb_rect(f, 3, 3, (GAME_W - 6) * left / ROUND_MS, 2, 1);
+    /* The clock goes in the strip, as a bar that empties. */
+    g->meter = (int16_t)(left > 0 ? left * 1000 / ROUND_MS : 0);
 
     /* The beam, with the scoring zone marked underneath it. */
-    fb_hline(f, BEAM_X0, BEAM_Y, BEAM_W, 1);
-    fb_hline(f, BEAM_X0, BEAM_Y + 1, BEAM_W, 1);
-    fb_vline(f, BEAM_X0, BEAM_Y - 2, 4, 1);
-    fb_vline(f, BEAM_X0 + BEAM_W - 1, BEAM_Y - 2, 4, 1);
+    fb_hline(f, BEAM_X0, beam, BEAM_W, 1);
+    fb_hline(f, BEAM_X0, beam + 1, BEAM_W, 1);
+    fb_vline(f, BEAM_X0, beam - 2, 4, 1);
+    fb_vline(f, BEAM_X0 + BEAM_W - 1, beam - 2, 4, 1);
     for (int x = GAME_W / 2 - ZONE_HW; x <= GAME_W / 2 + ZONE_HW; x += 2) {
-        fb_px(f, x, BEAM_Y + 3, 1);
+        fb_px(f, x, beam + 3, 1);
     }
-    fb_px(f, GAME_W / 2, BEAM_Y + 4, 1);
-    fb_px(f, GAME_W / 2, BEAM_Y + 5, 1);
+    fb_px(f, GAME_W / 2, beam + 4, 1);
+    fb_px(f, GAME_W / 2, beam + 5, 1);
 
     /* The wind: a streak of dashes at ball height, pointing the way it blows
        and longer when it is strong. */
@@ -165,7 +164,8 @@ static void balance_draw(struct game *g, struct game_fb *f) {
         int32_t w = b->wind < 0 ? -b->wind : b->wind;
         int n = most ? (int)((w * 4 + most - 1) / most) / 2 : 0;
         int dir = b->wind < 0 ? -1 : 1;
-        int y = BEAM_Y - 12;
+        /* High enough to stay out of the way of WINGS's prompts. */
+        int y = beam - 22;
 
         for (int i = 0; i < n * 2; i++) {
             int x = GAME_W / 2 + dir * (6 + i * 4);
@@ -189,20 +189,23 @@ static void balance_draw(struct game *g, struct game_fb *f) {
             drop = 10;
         }
 
-        fb_rect(f, px - BALL_R, BEAM_Y + 2 + drop, BALL_R * 2 + 1, BALL_R * 2 + 1, 1);
+        fb_rect(f, px - BALL_R, beam + 2 + drop, BALL_R * 2 + 1, BALL_R * 2 + 1, 1);
         if ((b->reset / 150) & 1) {
-            fb_hline(f, BEAM_X0, BEAM_Y, BEAM_W, 2);
+            fb_hline(f, BEAM_X0, beam, BEAM_W, 2);
         }
     } else {
         for (int i = -BALL_R; i <= BALL_R; i++) {
             int w = BALL_R - (i < 0 ? -i : i) / 2;
 
-            fb_hline(f, px - w, BEAM_Y - BALL_R - 1 + i, w * 2 + 1, 1);
+            fb_hline(f, px - w, beam - BALL_R - 1 + i, w * 2 + 1, 1);
         }
     }
 
-    snprintf(buf, sizeof(buf), "%u", b->falls);
-    fb_text(f, GAME_W - 2 - fb_text_w(buf, 1), 8, buf, 1, 1);
+    /* The prompts sit just above the beam, either side of the ball. */
+    g->actor.x = (int16_t)px;
+    g->actor.y = (int16_t)(beam - 9);
+    g->actor.hw = BALL_R + 1;
+    g->actor.spill = -1;
 }
 
 static int balance_hint(struct game *g) {
@@ -224,10 +227,14 @@ static int balance_hint(struct game *g) {
     return -1;
 }
 
+static const uint8_t BALANCE_LAYOUTS[] = {LAYOUT_CORNERS, LAYOUT_WINGS};
+
 const struct game_def game_balance = {
     .name = "BALANCE",
     .modes = game_typing_modes,
     .mode_count = GAME_TYPING_MODE_COUNT,
+    .layouts = BALANCE_LAYOUTS,
+    .layout_count = sizeof(BALANCE_LAYOUTS),
     .sides = true,
     .start = balance_start,
     .done = balance_done,

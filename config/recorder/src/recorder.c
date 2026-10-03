@@ -23,6 +23,7 @@
  *   K <now> <age> <page hex> <usage hex> <implicit mods hex> <explicit mods hex> <pressed>
  *   L <now> <age> <layer> <active>
  *   D <now> <age> <bytes>                       bytes dropped since the last line
+ *   G <now> <age> <fields>                      game mode; see config/game/firmware
  *
  * SPDX-License-Identifier: MIT
  */
@@ -121,6 +122,12 @@ void zmk_recorder_toggle(void) {
     recording = !recording;
     emit(k_uptime_get(), "R%u\n", recording);
     notify();
+}
+
+void zmk_recorder_game(int64_t timestamp, const char *fields) {
+    if (recording) {
+        emit(timestamp, "G%s\n", fields);
+    }
 }
 
 static int recorder_listener(const zmk_event_t *eh) {

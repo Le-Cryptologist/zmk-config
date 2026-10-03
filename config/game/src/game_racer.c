@@ -23,8 +23,10 @@
 
 #define STEP_MS 16
 #define SUB 64
-#define SHIP_LOW 44  /* where the ship starts, and where a portal puts it back */
-#define SHIP_HIGH 27 /* the highest it climbs */
+/* Where the ship starts, and where a portal puts it back; and the highest it
+   climbs. Both from the bottom of the field, whatever the layout leaves. */
+#define SHIP_LOW(g) ((g)->play_h - 9)
+#define SHIP_HIGH(g) ((g)->play_h - 26)
 #define CLIMB_ROWS 3 /* rows passed per pixel of climb */
 #define GLIDE 12     /* px per completed prompt */
 #define GLIDE_SPEED (SUB * 3 / 2)
@@ -41,7 +43,7 @@
    apart. Up at SHIP_HIGH the same fall leaves about two. */
 #define FALL_BUDGETS 3
 #define ROW_GAP_TENTHS 22
-#define FALL_PX (SHIP_LOW + 8)
+#define FALL_PX(g) (SHIP_LOW(g) + 8)
 
 #define ROCK_GAP 34 /* closest two rocks in a row may sit, centre to centre */
 
@@ -84,7 +86,7 @@ static int clampx(int x) { return x < X_MIN ? X_MIN : x > X_MAX ? X_MAX : x; }
 
 /* Sub-pixels a rock falls per step at the current pace. */
 static int32_t fall_speed(const struct game *g) {
-    return (int32_t)FALL_PX * SUB * STEP_MS / (FALL_BUDGETS * g->budget);
+    return (int32_t)FALL_PX(g) * SUB * STEP_MS / (FALL_BUDGETS * g->budget);
 }
 
 static struct obj *add(struct racer *r, int kind, int x, int rad) {
@@ -172,7 +174,7 @@ static void spawn_row(struct game *g) {
     }
 
     /* A portal only once the ship has climbed enough for it to be worth it. */
-    if (++r->since_portal >= 8 && r->y <= SHIP_LOW - 6 && !portal_up(r) &&
+    if (++r->since_portal >= 8 && r->y <= SHIP_LOW(g) - 6 && !portal_up(r) &&
         game_rand(g, 2) == 0) {
         for (int tries = 0; tries < 12; tries++) {
             int x = 12 + (int)game_rand(g, GAME_W - 24);
@@ -192,12 +194,13 @@ static void racer_start(struct game *g) {
     memset(r, 0, sizeof(*r));
     r->tx = GAME_W / 2;
     r->x = (int16_t)(r->tx * SUB);
-    r->y = SHIP_LOW;
+    r->y = (uint8_t)SHIP_LOW(g);
     r->lives = LIVES;
+    g->lives = LIVES;
     r->next_row = g->budget; /* a moment to settle before the first row */
     for (int i = 0; i < SKY; i++) {
         r->sky[i][0] = (uint8_t)game_rand(g, GAME_W);
-        r->sky[i][1] = (uint8_t)game_rand(g, GAME_PLAY_H);
+        r->sky[i][1] = (uint8_t)game_rand(g, g->play_h);
     }
 }
 
@@ -214,7 +217,7 @@ static void racer_done(struct game *g, int slot) {
                 r->o[i].kind = OBJ_NONE;
             }
         }
-        r->y = SHIP_LOW;
+        r->y = (uint8_t)SHIP_LOW(g);
         r->climb = 0;
         r->warp_fx = 14;
         if (r->inv < WARP_INV_MS) {
@@ -229,6 +232,7 @@ static void hit(struct game *g, struct obj *o) {
 
     o->kind = OBJ_NONE;
     r->lives--;
+    g->lives = r->lives;
     r->inv = INV_MS;
     r->flash = 8;
     g->streak = 0;
@@ -257,10 +261,10 @@ static void step(struct game *g) {
 
     /* Climb, a pixel at a time, as rows go by. */
     {
-        int want = SHIP_LOW - r->climb / CLIMB_ROWS;
+        int want = SHIP_LOW(g) - r->climb / CLIMB_ROWS;
 
-        if (want < SHIP_HIGH) {
-            want = SHIP_HIGH;
+        if (want < SHIP_HIGH(g)) {
+            want = SHIP_HIGH(g);
         }
         if (r->y > want) {
             r->y--;
@@ -287,7 +291,7 @@ static void step(struct game *g) {
             g->score++;
         }
 
-        if (oy - o->r > GAME_PLAY_H) {
+        if (oy - o->r > g->play_h) {
             if (o->kind == OBJ_PORTAL) {
                 game_clear_prompt(g, SLOT_BONUS);
             }
@@ -310,6 +314,7 @@ static void step(struct game *g) {
                 r->sparkle = 12;
                 if (r->lives < LIVES) {
                     r->lives++;
+                    g->lives = r->lives;
                 } else {
                     g->score += 10;
                 }
@@ -332,7 +337,7 @@ static void step(struct game *g) {
     while (r->sky_acc >= 3 * SUB) {
         r->sky_acc -= 3 * SUB;
         for (int i = 0; i < SKY; i++) {
-            if (++r->sky[i][1] >= GAME_PLAY_H) {
+            if (++r->sky[i][1] >= g->play_h) {
                 r->sky[i][1] = 0;
                 r->sky[i][0] = (uint8_t)game_rand(g, GAME_W);
             }
@@ -378,7 +383,6 @@ static void draw_ship(struct game_fb *f, int x, int y) {
 static void racer_draw(struct game *g, struct game_fb *f) {
     struct racer *r = R(g);
     int sx = r->x / SUB;
-    char buf[8];
 
     for (int i = 0; i < SKY; i++) {
         fb_px(f, r->sky[i][0], r->sky[i][1], 1);
@@ -441,14 +445,13 @@ static void racer_draw(struct game *g, struct game_fb *f) {
         fb_circle(f, sx, r->y + 2, 12 - r->sparkle + 3, 1);
     }
 
-    for (int i = 0; i < r->lives; i++) {
-        fb_rect(f, GAME_W - 4 - i * 5, 2, 3, 3, 1);
-    }
-    snprintf(buf, sizeof(buf), "%u", r->rows);
-    fb_text(f, 2, 2, buf, 1, 1);
+    g->actor.x = (int16_t)sx;
+    g->actor.y = (int16_t)(r->y + 2);
+    g->actor.hw = 3;
+    g->actor.spill = -1;
 
     if (r->flash) {
-        fb_frame(f, 0, 0, GAME_W, GAME_PLAY_H, 2);
+        fb_frame(f, 0, 0, GAME_W, g->play_h, 2);
     }
 }
 
@@ -475,7 +478,7 @@ static int racer_hint(struct game *g) {
     struct racer *r = R(g);
     int x = r->tx;
 
-    if ((g->prompt[SLOT_BONUS].flags & PROMPT_ON) && r->y < SHIP_LOW - 4) {
+    if ((g->prompt[SLOT_BONUS].flags & PROMPT_ON) && r->y < SHIP_LOW(g) - 4) {
         return SLOT_BONUS;
     }
     if (!danger(r, x)) {
@@ -496,10 +499,16 @@ static int racer_hint(struct game *g) {
     return x < GAME_W / 2 ? SLOT_RIGHT : SLOT_LEFT;
 }
 
+/* Wings: the prompts ride with the ship, which is where your eyes are while
+   you steer, and a long word has the width of the screen to spread into. */
+static const uint8_t RACER_LAYOUTS[] = {LAYOUT_WINGS};
+
 const struct game_def game_racer = {
     .name = "RACER",
     .modes = game_typing_modes,
     .mode_count = GAME_TYPING_MODE_COUNT,
+    .layouts = RACER_LAYOUTS,
+    .layout_count = sizeof(RACER_LAYOUTS),
     .sides = true,
     .start = racer_start,
     .done = racer_done,

@@ -100,6 +100,9 @@ static bool decode(int c, struct game_input *in) {
     } else if (c >= '0' && c <= '9') {
         in->ch = (char)c;
         return true;
+    } else if (c > ' ' && c <= '~') {
+        in->ch = (char)c; /* a symbol, for Combos: the Shift that made it is gone */
+        return true;
     } else {
         return false;
     }
@@ -134,6 +137,7 @@ int main(int argc, char **argv) {
     struct game_fb fb;
     int which = 0;
     int mode_ix = 0;
+    int level = 0;
     uint32_t seed = now_ms();
     bool autoplay = false;
     bool quiet = false;
@@ -146,6 +150,8 @@ int main(int argc, char **argv) {
             which = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-m") && i + 1 < argc) {
             mode_ix = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-l") && i + 1 < argc) {
+            level = atoi(argv[++i]) - 1;
         } else if (!strcmp(argv[i], "-s") && i + 1 < argc) {
             seed = (uint32_t)strtoul(argv[++i], NULL, 0);
         } else if (!strcmp(argv[i], "-a")) {
@@ -160,7 +166,8 @@ int main(int argc, char **argv) {
             quiet = true;
         } else {
             fprintf(stderr,
-                    "usage: %s [-g game] [-m mode] [-s seed] [-a [-i ms] [-c ms] [-t secs] [-q]]\n",
+                    "usage: %s [-g game] [-m mode] [-l level] [-s seed]\n"
+                    "          [-a [-i ms] [-c ms] [-t secs] [-q]]\n",
                     argv[0]);
             for (int k = 0; k < game_count; k++) {
                 fprintf(stderr, "  -g %d %-8s modes:", k, game_list[k]->name);
@@ -179,8 +186,8 @@ int main(int argc, char **argv) {
     if (mode_ix < 0 || mode_ix >= game_list[which]->mode_count) {
         mode_ix = 0;
     }
-    game_start(&g, game_list[which], game_list[which]->modes[mode_ix], SIM_MOD_POOL, now_ms(),
-               seed);
+    game_start(&g, game_list[which], game_list[which]->modes[mode_ix],
+               (uint8_t)(level < 0 ? 0 : level), SIM_MOD_POOL, now_ms(), seed);
 
     if (autoplay) {
         /* A headless run with a perfect player who is only so quick: it
@@ -230,9 +237,11 @@ int main(int argc, char **argv) {
                 fputc('\n', stdout);
             }
         }
-        printf("%s/%s every=%dms lived=%.1fs score=%u hits=%u misses=%u pace=%u..%u died=%d\n",
+        printf("%s/%s every=%dms lived=%.1fs score=%u hits=%u misses=%u pace=%u..%u "
+               "level=%u+%u died=%d\n",
                g.def->name, game_mode_name(g.mode), auto_ms, (t - g.started) / 1000.0, g.score,
-               g.hits, g.misses, (unsigned)peak_budget, (unsigned)low_budget, g.over);
+               g.hits, g.misses, (unsigned)peak_budget, (unsigned)low_budget, g.level + 1u,
+               (unsigned)g.level_hits, g.over);
         return 0;
     }
 
@@ -265,8 +274,9 @@ int main(int argc, char **argv) {
 
         game_draw(&g, &fb);
         snprintf(status, sizeof(status),
-                 " %s  %s  pace %ums  hits %u  miss %u  best %u   [esc quits]", g.def->name,
-                 game_mode_name(g.mode), g.budget, g.hits, g.misses, g.best_streak);
+                 " %s  %s  level %u  pace %ums  hits %u  miss %u  best %u   [esc quits]",
+                 g.def->name, game_mode_name(g.mode), g.level + 1u, g.budget, g.hits, g.misses,
+                 g.best_streak);
         present(&fb, status);
 
         {

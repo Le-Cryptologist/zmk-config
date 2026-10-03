@@ -160,3 +160,58 @@ int fb_text(struct game_fb *f, int x, int y, const char *s, int scale, int v) {
 
     return at - scale - x;
 }
+
+/* The outline pass first, over the whole string, then the strokes: doing it
+   a glyph at a time would let one letter's outline bite into the last one. */
+int fb_text_halo(struct game_fb *f, int x, int y, const char *s, int scale) {
+    int at = x;
+
+    for (const char *c = s; *c; c++) {
+        int idx = glyph_index(*c);
+
+        if (idx >= 0) {
+            const uint8_t *rows = game_font5x7[idx];
+
+            for (int row = 0; row < GAME_FONT_H; row++) {
+                for (int col = 0; col < GAME_FONT_W; col++) {
+                    if (rows[row] & (0x80 >> col)) {
+                        fb_rect(f, at + col * scale - 1, y + row * scale - 1, scale + 2,
+                                scale + 2, 0);
+                    }
+                }
+            }
+        }
+        at += (GAME_FONT_W + 1) * scale;
+    }
+    return fb_text(f, x, y, s, scale, 1);
+}
+
+/* 3x5 digits, three bits a row in the low bits. */
+static const uint8_t DIGITS3x5[10][5] = {
+    {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 7, 1, 7}, {5, 5, 7, 1, 1},
+    {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 1, 2, 2}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7},
+};
+
+int fb_digits_w(const char *s) {
+    int n = (int)strlen(s);
+
+    return n ? n * 4 - 1 : 0;
+}
+
+int fb_digits(struct game_fb *f, int x, int y, const char *s) {
+    int at = x;
+
+    for (; *s; s++) {
+        if (*s >= '0' && *s <= '9') {
+            for (int row = 0; row < 5; row++) {
+                for (int col = 0; col < 3; col++) {
+                    if (DIGITS3x5[*s - '0'][row] & (4 >> col)) {
+                        fb_px(f, at + col, y + row, 1);
+                    }
+                }
+            }
+        }
+        at += 4;
+    }
+    return at - 1 - x;
+}

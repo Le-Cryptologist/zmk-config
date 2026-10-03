@@ -30,7 +30,7 @@
 #define X_MIN 4
 #define X_MAX (GAME_W - 5)
 #define Y_MIN 4
-#define Y_MAX (GAME_PLAY_H - 5)
+#define Y_MAX(p) ((p)->h - 5)
 #define GLIDE (SUB * 2)
 #define WARP_GLIDE (SUB * 8)
 #define LIVES 3
@@ -39,7 +39,6 @@
 #define HIT 3        /* centre to centre, px, that counts as a hit */
 #define SAFE 7       /* clearance an option needs to count as safe */
 #define WARP_ODDS 6  /* about one option in six is a warp */
-#define LABEL_OFF 9  /* how far from the ship SHOWN mode draws a number */
 
 /* Asteroids are aimed at the ship and arrive in this many prompts' worth of
    the engine's pace, whichever edge they come from. A new one every 2.2 of
@@ -67,6 +66,7 @@ struct pilot {
     uint16_t recheck;
     int32_t next_rock;
     uint16_t passed;
+    uint8_t h; /* the field's height, from the layout */
 };
 
 _Static_assert(sizeof(struct pilot) <= GAME_SCENE_BYTES, "pilot state does not fit g->scene");
@@ -93,14 +93,14 @@ static bool dest(const struct pilot *p, int digit, bool warp, int *ox, int *oy) 
     dir_of(digit, &dx, &dy);
     if (warp) {
         x = dx < 0 ? X_MIN : dx > 0 ? X_MAX : p->tx;
-        y = dy < 0 ? Y_MIN : dy > 0 ? Y_MAX : p->ty;
+        y = dy < 0 ? Y_MIN : dy > 0 ? Y_MAX(p) : p->ty;
         if ((dx && iabs(x - p->tx) <= MOVE) || (dy && iabs(y - p->ty) <= MOVE)) {
             return false;
         }
     } else {
         x = p->tx + dx * MOVE;
         y = p->ty + dy * MOVE;
-        if (x < X_MIN || x > X_MAX || y < Y_MIN || y > Y_MAX) {
+        if (x < X_MIN || x > X_MAX || y < Y_MIN || y > Y_MAX(p)) {
             return false;
         }
     }
@@ -298,15 +298,15 @@ static void spawn(struct game *g) {
         break;
     case 1:
         sx = (int)game_rand(g, GAME_W);
-        sy = GAME_PLAY_H + 2;
+        sy = p->h + 2;
         break;
     case 2:
         sx = -3;
-        sy = (int)game_rand(g, GAME_PLAY_H);
+        sy = (int)game_rand(g, p->h);
         break;
     default:
         sx = GAME_W + 2;
-        sy = (int)game_rand(g, GAME_PLAY_H);
+        sy = (int)game_rand(g, p->h);
         break;
     }
     ax = p->tx + (int)game_rand(g, 9) - 4;
@@ -328,11 +328,13 @@ static void pilot_start(struct game *g) {
     struct pilot *p = P(g);
 
     memset(p, 0, sizeof(*p));
+    p->h = g->play_h;
     p->tx = GAME_W / 2;
-    p->ty = GAME_PLAY_H / 2;
+    p->ty = p->h / 2;
     p->x = p->tx * SUB;
     p->y = p->ty * SUB;
     p->lives = LIVES;
+    g->lives = LIVES;
     p->next_rock = g->budget; /* a moment to read the first options */
     roll(g);
 }
@@ -379,7 +381,7 @@ static void step(struct game *g) {
         a->y += a->vy;
         ax = (int)(a->x / SUB);
         ay = (int)(a->y / SUB);
-        inside = ax >= -3 && ax <= GAME_W + 2 && ay >= -3 && ay <= GAME_PLAY_H + 2;
+        inside = ax >= -3 && ax <= GAME_W + 2 && ay >= -3 && ay <= p->h + 2;
 
         if (inside) {
             a->seen = 1;
@@ -393,6 +395,7 @@ static void step(struct game *g) {
         if (!p->inv && !p->warping && iabs(ax - sx) <= HIT && iabs(ay - sy) <= HIT) {
             a->on = 0;
             p->lives--;
+            g->lives = p->lives;
             p->inv = INV_MS;
             p->flash = 8;
             g->streak = 0;
@@ -455,7 +458,6 @@ static void pilot_draw(struct game *g, struct game_fb *f) {
     struct pilot *p = P(g);
     int sx = (int)(p->x / SUB);
     int sy = (int)(p->y / SUB);
-    char buf[8];
 
     for (int i = 0; i < MAX_ROCKS; i++) {
         const struct rock *a = &p->a[i];
@@ -465,44 +467,22 @@ static void pilot_draw(struct game *g, struct game_fb *f) {
         }
     }
 
-    if (g->mode == MODE_PAD_SHOWN) {
-        for (int s = 0; s < GAME_SLOTS; s++) {
-            const struct game_prompt *pr = &g->prompt[s];
-            int dx;
-            int dy;
-            int lx;
-            int ly;
-
-            if (!(pr->flags & PROMPT_ON)) {
-                continue;
-            }
-            dir_of(pr->text[0] - '0', &dx, &dy);
-            lx = sx + dx * LABEL_OFF - GAME_FONT_W / 2;
-            ly = sy + dy * LABEL_OFF - GAME_FONT_H / 2;
-            fb_rect(f, lx - 1, ly - 1, GAME_FONT_W + 2, GAME_FONT_H + 2, 0);
-            game_draw_prompt(f, pr, lx, ly);
-        }
-    }
-
     /* The ship: a dot with four sparks, blinking while it can't be hit. */
     if (!p->inv || (g->now / 100) & 1) {
         fb_rect(f, sx - 1, sy - 1, 3, 3, 1);
-        if (g->mode != MODE_PAD_SHOWN) {
-            fb_px(f, sx - 3, sy, 1);
-            fb_px(f, sx + 3, sy, 1);
-            fb_px(f, sx, sy - 3, 1);
-            fb_px(f, sx, sy + 3, 1);
-        }
+        fb_px(f, sx - 3, sy, 1);
+        fb_px(f, sx + 3, sy, 1);
+        fb_px(f, sx, sy - 3, 1);
+        fb_px(f, sx, sy + 3, 1);
     }
 
-    for (int i = 0; i < p->lives; i++) {
-        fb_rect(f, GAME_W - 4 - i * 5, 2, 3, 3, 1);
-    }
-    snprintf(buf, sizeof(buf), "%u", p->passed);
-    fb_text(f, 2, 2, buf, 1, 1);
+    g->actor.x = (int16_t)sx;
+    g->actor.y = (int16_t)sy;
+    g->actor.hw = 2;
+    g->actor.spill = -1;
 
     if (p->flash) {
-        fb_frame(f, 0, 0, GAME_W, GAME_PLAY_H, 2);
+        fb_frame(f, 0, 0, GAME_W, p->h, 2);
     }
 }
 
@@ -537,11 +517,16 @@ static int pilot_hint(struct game *g) {
 }
 
 static const uint8_t PILOT_MODES[] = {MODE_PAD_SHOWN, MODE_PAD_CALLED};
+/* Tabs: a lit map of the pad, so the numbers are where they are on the keys
+   and nowhere near the ship, which would give the direction away. */
+static const uint8_t PILOT_LAYOUTS[] = {LAYOUT_TABS};
 
 const struct game_def game_pilot = {
     .name = "PILOT",
     .modes = PILOT_MODES,
     .mode_count = sizeof(PILOT_MODES),
+    .layouts = PILOT_LAYOUTS,
+    .layout_count = sizeof(PILOT_LAYOUTS),
     .sides = false,
     .start = pilot_start,
     .done = pilot_done,

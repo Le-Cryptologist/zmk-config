@@ -21,7 +21,7 @@
 #define LANES 5
 #define LANE_W (GAME_W / LANES) /* 25 px, with 3 px spare on the right */
 #define LANE_X0 ((GAME_W - LANE_W * LANES) / 2)
-#define BASKET_ROW (GAME_PLAY_H - 7)
+#define BASKET_ROW(g) ((g)->play_h - 7)
 #define BASKET_W 15
 #define STEP_MS 16
 #define SUB 64
@@ -74,6 +74,7 @@ static void catch_start(struct game *g) {
     memset(s, 0, sizeof(*s));
     s->lane = LANES / 2;
     s->lives = LIVES;
+    g->lives = LIVES;
     spawn(g);
 }
 
@@ -117,15 +118,16 @@ static void catch_tick(struct game *g, uint32_t dt) {
         s->acc -= STEP_MS;
         /* Recomputed every step from the pace, so each prompt you type speeds
            up even the thing already falling. */
-        s->obj_y += (int32_t)(BASKET_ROW - 2) * SUB * STEP_MS / (FALL_BUDGETS * g->budget);
+        s->obj_y += (int32_t)(BASKET_ROW(g) - 2) * SUB * STEP_MS / (FALL_BUDGETS * g->budget);
 
-        if (s->obj_y / SUB >= BASKET_ROW - 2) {
+        if (s->obj_y / SUB >= BASKET_ROW(g) - 2) {
             if (s->obj_lane == s->lane) {
                 s->caught++;
                 g->score += 5;
                 s->pop = 6;
             } else {
                 s->lives--;
+                g->lives = s->lives;
                 s->flash = 6;
                 g->streak = 0;
                 game_setback(g);
@@ -144,14 +146,13 @@ static void catch_draw(struct game *g, struct game_fb *f) {
     int bx = lane_cx(s->lane);
     int ox = lane_cx(s->obj_lane);
     int oy = (int)(s->obj_y / SUB);
-    char buf[8];
 
     /* Lane markers: a dotted line between lanes so the target reads at a
        glance without walling the screen off. */
     for (int l = 1; l < LANES; l++) {
         int x = LANE_X0 + l * LANE_W;
 
-        for (int y = 2; y < GAME_PLAY_H; y += 4) {
+        for (int y = 2; y < g->play_h; y += 4) {
             fb_px(f, x, y, 1);
         }
     }
@@ -166,7 +167,7 @@ static void catch_draw(struct game *g, struct game_fb *f) {
     /* The basket: a cup, drawn hollow when stunned so the penalty is visible
        and solid-bottomed otherwise. It jumps a pixel when it catches. */
     {
-        int y = BASKET_ROW - (s->pop ? 1 : 0);
+        int y = BASKET_ROW(g) - (s->pop ? 1 : 0);
 
         fb_vline(f, bx - BASKET_W / 2, y - 3, 4, 1);
         fb_vline(f, bx + BASKET_W / 2, y - 3, 4, 1);
@@ -176,16 +177,13 @@ static void catch_draw(struct game *g, struct game_fb *f) {
         }
     }
 
-    /* Lives, top right. */
-    for (int i = 0; i < s->lives; i++) {
-        fb_rect(f, GAME_W - 4 - i * 5, 2, 3, 3, 1);
-    }
-
-    snprintf(buf, sizeof(buf), "%u", s->caught);
-    fb_text(f, 2, 2, buf, 1, 1);
+    g->actor.x = (int16_t)bx;
+    g->actor.y = (int16_t)(BASKET_ROW(g) - 2);
+    g->actor.hw = BASKET_W / 2 + 1;
+    g->actor.spill = -1;
 
     if (s->flash) {
-        fb_frame(f, 0, 0, GAME_W, GAME_PLAY_H, 2);
+        fb_frame(f, 0, 0, GAME_W, g->play_h, 2);
     }
 }
 
@@ -195,10 +193,16 @@ static int catch_hint(struct game *g) {
     return s->obj_lane > s->lane ? SLOT_RIGHT : s->obj_lane < s->lane ? SLOT_LEFT : -1;
 }
 
+/* Corners by default: the basket sits on the bottom edge, and Wings would put
+   the prompts down there with it, away from what's falling. */
+static const uint8_t CATCH_LAYOUTS[] = {LAYOUT_CORNERS, LAYOUT_WINGS};
+
 const struct game_def game_catch = {
     .name = "CATCH",
     .modes = game_typing_modes,
     .mode_count = GAME_TYPING_MODE_COUNT,
+    .layouts = CATCH_LAYOUTS,
+    .layout_count = sizeof(CATCH_LAYOUTS),
     .sides = true,
     .start = catch_start,
     .done = catch_done,

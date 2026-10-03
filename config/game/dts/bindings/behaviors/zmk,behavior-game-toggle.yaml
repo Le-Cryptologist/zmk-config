@@ -1,0 +1,5 @@
+description: Switch game mode on the dongle screen on or off
+
+compatible: "zmk,behavior-game-toggle"
+
+include: zero_param.yaml

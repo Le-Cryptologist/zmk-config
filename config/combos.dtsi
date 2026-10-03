@@ -41,7 +41,8 @@
    because you genuinely want plus and minus while typing figures. */
 
 /* Horizontal combos - left hand. The outermost top pair toggled the Bridge
-   layer until v10, when Bridge was removed (never used); it is free. */
+   layer until v10, when Bridge was removed (never used); since v11 it opens
+   game mode, below the recorder. */
 ZMK_COMBO(undo,   &undo_redo,  LT3 LT2,  BASE,        COMBO_TERM_FAST, COMBO_IDLE_FAST)
 ZMK_COMBO(mouse,  &smart_mouse, LT2 LT1, BASE,        COMBO_TERM_FAST, COMBO_IDLE_FAST)
 
@@ -124,6 +125,13 @@ ZMK_COMBO(pipe,  &kp PIPE,     RM3 RB3,  BASE NUM, COMBO_TERM_SLOW, COMBO_IDLE_S
    the bottom row: a pair English never rolls, well away from anything used in
    a hurry, and the screen shows REC whenever it is on. */
 ZMK_COMBO(recorder, &rec_toggle, LB4 LB3, BASE, COMBO_TERM_FAST, COMBO_IDLE_FAST)
+
+/* ── Game mode ───────────────────────────────────────────────────────────────
+   Q+W, the outermost top pair, which v10 freed when the Bridge layer went
+   (v11). Opens the typing games on the dongle screen, and shuts them again:
+   while it's on, every key goes to the game and nothing reaches the computer,
+   so Esc from the game menu, or this again, gives the keyboard back. */
+ZMK_COMBO(game, &game_toggle, LT4 LT3, BASE, COMBO_TERM_FAST, COMBO_IDLE_FAST)
 
 /* ── The magic number layer ──────────────────────────────────────────────────
    Tap both spaces at once. Numbers land on the home row, their shifted symbols

@@ -316,6 +316,13 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
             display-name = "Recorder";
         };
 
+        // --- Game mode on/off (v11). Driver lives in config/game. ---
+        game_toggle: game_toggle {
+            compatible = "zmk,behavior-game-toggle";
+            #binding-cells = <0>;
+            display-name = "Game";
+        };
+
         // --- SmartNum (spinach-style), triggered from one thumb key ---
         // tap = num-word (numbers stay till a non-number) | double-tap = sticky/lock
         // | hold = numbers while held. Invoke as: &smart_num NUM 0.

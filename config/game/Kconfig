@@ -1,0 +1,14 @@
+DT_COMPAT_ZMK_BEHAVIOR_GAME_TOGGLE := zmk,behavior-game-toggle
+
+config ZMK_TOTEM_GAME
+        bool "Typing games on the dongle screen"
+        help
+          Game mode: a combo turns the dongle screen into a menu of typing
+          games. While it is on, every keystroke goes to the game instead of
+          the computer; the toggle again, or Esc from the menu, gives the
+          keyboard back.
+
+config ZMK_BEHAVIOR_GAME_TOGGLE
+        bool
+        default $(dt_compat_enabled,$(DT_COMPAT_ZMK_BEHAVIOR_GAME_TOGGLE))
+        depends on ZMK_TOTEM_GAME
