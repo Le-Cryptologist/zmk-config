@@ -14,31 +14,41 @@
 static struct game g;
 static struct game_fb fb;
 
+static const struct game_def *def_at(int i) {
+    return game_list[i >= 0 && i < game_count ? i : 0];
+}
+
 EMSCRIPTEN_KEEPALIVE int web_game_count(void) { return game_count; }
 
 EMSCRIPTEN_KEEPALIVE const char *web_game_name(int i) {
     return i >= 0 && i < game_count ? game_list[i]->name : "";
 }
 
-EMSCRIPTEN_KEEPALIVE void web_start(int which, int rung, unsigned now, unsigned seed,
-                                    int mod_pool) {
-    if (which < 0 || which >= game_count) {
-        which = 0;
-    }
-    game_start(&g, game_list[which], (uint8_t)rung, now, seed);
-    g.mod_pool = (uint8_t)mod_pool;
-    game_new_prompt(&g, GAME_LEFT);
-    game_new_prompt(&g, GAME_RIGHT);
+/* Each game's modes, by position in its own list. */
+EMSCRIPTEN_KEEPALIVE int web_mode_count(int which) { return def_at(which)->mode_count; }
+
+EMSCRIPTEN_KEEPALIVE const char *web_mode_name(int which, int i) {
+    const struct game_def *d = def_at(which);
+
+    return i >= 0 && i < d->mode_count ? game_mode_name(d->modes[i]) : "";
 }
 
-EMSCRIPTEN_KEEPALIVE int web_char_half(int ch) { return game_char_half((char)ch); }
+EMSCRIPTEN_KEEPALIVE void web_start(int which, int mode_index, unsigned now, unsigned seed,
+                                    int mod_pool) {
+    const struct game_def *d = def_at(which);
+    uint8_t mode = d->modes[mode_index >= 0 && mode_index < d->mode_count ? mode_index : 0];
 
-EMSCRIPTEN_KEEPALIVE void web_key(unsigned at, int half, int ch, int mods) {
+    game_start(&g, d, mode, (uint8_t)mod_pool, now, seed);
+}
+
+/* ch is an uppercase letter or a digit. */
+EMSCRIPTEN_KEEPALIVE void web_key(unsigned at, int ch, int mods) {
     struct game_input in;
+    int half = game_char_half((char)ch);
 
     memset(&in, 0, sizeof(in));
     in.at = at;
-    in.half = (uint8_t)half;
+    in.half = (uint8_t)(half < 0 ? 0 : half);
     in.ch = (char)ch;
     in.mods = (uint8_t)mods;
     game_key(&g, &in);
@@ -72,14 +82,18 @@ EMSCRIPTEN_KEEPALIVE unsigned web_stat(int i) {
     case 6:
         return g.asking;
     case 7:
-        return g.rung;
+        return g.mode;
     case 8:
-        return (unsigned)(g.now - g.started);
+        return (unsigned)((g.over ? g.ended : g.now) - g.started);
+    case 9:
+        return g.budget;
     default:
         return 0;
     }
 }
 
-EMSCRIPTEN_KEEPALIVE const char *web_prompt(int side) {
-    return g.prompt[side ? GAME_RIGHT : GAME_LEFT].label;
+EMSCRIPTEN_KEEPALIVE const char *web_prompt(int slot) {
+    return slot >= 0 && slot < GAME_SLOTS && (g.prompt[slot].flags & PROMPT_ON)
+               ? g.prompt[slot].label
+               : "";
 }

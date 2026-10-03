@@ -62,6 +62,43 @@ void fb_frame(struct game_fb *f, int x, int y, int w, int h, int v) {
     fb_vline(f, x + w - 1, y, h, v);
 }
 
+/* The +r widens each row by about half a pixel, which rounds the small
+   sizes (radius 2 to 5 is all the games use) instead of making them diamonds. */
+void fb_disc(struct game_fb *f, int cx, int cy, int r, int v) {
+    for (int dy = -r; dy <= r; dy++) {
+        int w = 0;
+
+        while ((w + 1) * (w + 1) + dy * dy <= r * r + r) {
+            w++;
+        }
+        fb_hline(f, cx - w, cy + dy, 2 * w + 1, v);
+    }
+}
+
+void fb_circle(struct game_fb *f, int cx, int cy, int r, int v) {
+    int x = r;
+    int y = 0;
+    int err = 1 - r;
+
+    while (x >= y) {
+        fb_px(f, cx + x, cy + y, v);
+        fb_px(f, cx - x, cy + y, v);
+        fb_px(f, cx + x, cy - y, v);
+        fb_px(f, cx - x, cy - y, v);
+        fb_px(f, cx + y, cy + x, v);
+        fb_px(f, cx - y, cy + x, v);
+        fb_px(f, cx + y, cy - x, v);
+        fb_px(f, cx - y, cy - x, v);
+        y++;
+        if (err < 0) {
+            err += 2 * y + 1;
+        } else {
+            x--;
+            err += 2 * (y - x) + 1;
+        }
+    }
+}
+
 void fb_blit(struct game_fb *f, const uint8_t *rows, int w, int h, int x, int y, int v) {
     for (int row = 0; row < h; row++) {
         uint8_t bits = rows[row];

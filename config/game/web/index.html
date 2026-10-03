@@ -11,15 +11,19 @@
   .dongle { display: inline-block; padding: 22px 24px 20px; background: #2a2a30; border-radius: 14px; box-shadow: 0 20px 50px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06); }
   canvas { display: block; width: 768px; height: 384px; background: #050507; border-radius: 3px; image-rendering: pixelated; }
   .row { display: flex; gap: 10px; align-items: center; margin: 18px 0 0; flex-wrap: wrap; }
-  .row label { color: #8a8a96; margin-right: 4px; }
+  .row label { color: #8a8a96; margin-right: 4px; min-width: 44px; }
+  .row kbd { color: #5e5e68; font: 12px -apple-system, sans-serif; margin-left: 6px; }
   button { font: inherit; background: #2a2a30; color: #c9c9d1; border: 1px solid #3a3a42; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
   button.on { background: #e8e8ef; color: #16161a; border-color: #e8e8ef; }
-  .stats { display: grid; grid-template-columns: repeat(6, auto); gap: 6px 22px; margin-top: 20px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: repeat(7, auto); gap: 6px 22px; margin-top: 20px; font-variant-numeric: tabular-nums; }
   .stats div { color: #8a8a96; font-size: 12px; }
   .stats b { display: block; color: #e8e8ef; font-size: 18px; font-weight: 500; }
-  .help { margin-top: 26px; color: #8a8a96; max-width: 640px; }
+  .help { margin-top: 26px; color: #8a8a96; max-width: 680px; }
   .help code { background: #24242a; padding: 1px 5px; border-radius: 4px; color: #c9c9d1; }
   .help p { margin: 6px 0; }
+  .help #about { color: #c9c9d1; }
+  .pad { display: inline-grid; grid-template-columns: repeat(3, 22px); gap: 3px; vertical-align: middle; margin: 0 6px; }
+  .pad span { background: #24242a; border-radius: 4px; text-align: center; color: #c9c9d1; font-size: 12px; line-height: 20px; }
 </style>
 </head>
 <body>
@@ -27,12 +31,9 @@
   <h1>TOTEM DONGLE — GAME BENCH</h1>
   <div class="dongle"><canvas id="screen" width="768" height="384"></canvas></div>
 
-  <div class="row"><label>Game</label><span id="games"></span></div>
-  <div class="row"><label>Rung</label>
-    <button data-rung="1">1 · any key on that hand</button>
-    <button data-rung="2" class="on">2 · the letter</button>
-    <button data-rung="3">3 · chord</button>
-    <button id="restart">Restart</button>
+  <div class="row"><label>Game</label><span id="games" class="row" style="margin:0"></span><kbd>← →</kbd></div>
+  <div class="row"><label>Mode</label><span id="modes" class="row" style="margin:0"></span><kbd>↑ ↓</kbd>
+    <button id="restart">Restart</button><kbd>Enter</kbd>
   </div>
 
   <div class="stats">
@@ -41,12 +42,17 @@
     <div>Misses<b id="s2">0</b></div>
     <div>Streak<b id="s3">0</b></div>
     <div>Best<b id="s4">0</b></div>
+    <div>Pace<b id="s9">0</b></div>
     <div>Time<b id="s8">0.0s</b></div>
   </div>
 
   <div class="help">
-    <p>Click the page so it has focus, then play with the Totem. The prompt in the bottom-left corner moves you left; the one in the bottom-right moves you right. Anything else is a miss.</p>
-    <p>Chord marks: <code>^</code> Ctrl &nbsp;<code>~</code> Alt &nbsp;<code>+</code> Shift &nbsp;<code>*</code> Gui. The browser can't take Gui chords without triggering its own shortcuts, so rung 3 here uses the other three. Keys <code>1</code> <code>2</code> <code>3</code> switch game, <code>F1</code>–<code>F3</code> switch rung, <code>Enter</code> restarts.</p>
+    <p id="about"></p>
+    <p>Click the page so it has focus, then play with the Totem. Every mode starts slow and gets a little faster with each key you type; losing a life eases it off again. <b>Pace</b> is the time the game gives you per prompt.</p>
+    <p>Modes, drawn from how often English uses them: <b>Letters</b> starts on the home row and opens up one more letter per hand as you go, commonest first, each new one underlined the first time; <b>Bigrams</b>, <b>Trigrams</b> and <b>Words</b> are the commonest pairs, triples and words; <b>Chords</b> are letters with a modifier: <code>^</code> Ctrl &nbsp;<code>~</code> Alt &nbsp;<code>+</code> Shift &nbsp;<code>*</code> Gui. The browser can't take Gui chords without triggering its own shortcuts, so chords here use the other three.</p>
+    <p>Pilot's numbers follow the Totem's number layer, which is laid out like a phone:
+      <span class="pad"><span>1</span><span>2</span><span>3</span><span>4</span><span>·</span><span>6</span><span>7</span><span>8</span><span>9</span></span>
+      so 2 is up and 9 is down-right. A Mac's number pad has 7 8 9 on top, so on a laptop keyboard use the Totem.</p>
     <p>The screen is the dongle's exact 128×64 framebuffer, scaled six times. What you see here is what the dongle will draw.</p>
   </div>
 </main>
@@ -57,49 +63,78 @@ const W = 128, H = 64, PX = 6;
 const MOD = { CTRL: 1, ALT: 2, SHIFT: 4, GUI: 8 };
 const POOL = MOD.CTRL | MOD.ALT | MOD.SHIFT;
 
+const ABOUT = {
+  CATCH: 'Catch — things fall into five lanes. The prompt bottom-left moves the basket one lane left, bottom-right one lane right. Three lives.',
+  RACER: 'Racer — steer around the rocks: the left prompt glides the ship left, the right prompt right. Fly into a star for a life back. Every row you pass lifts the ship higher, leaving less room to see what\'s coming; type the word on a portal ring while it\'s on screen to warp back to the bottom. A wrong key costs only your streak.',
+  BALANCE: 'Balance — the wind pushes the ball along the beam; push it back with the prompt on each side. Thirty seconds, scored on time spent in the middle.',
+  PILOT: 'Pilot — number-pad practice. Asteroids come from every side. You can only move with one of the numbers called out, each a direction on the pad; at least one is always safe. White-on-black numbers are warps that fling you to the edge or corner. Shown draws each number beside the ship; Called only lists them, so the direction has to come from knowing the pad.',
+};
+
 createGame().then(M => {
   window.game = M; // handy from the console: game._web_stat(0), game.UTF8ToString(game._web_prompt(0))
   const cv = document.getElementById('screen');
   const cx = cv.getContext('2d');
   const games = document.getElementById('games');
-  let which = 0, rung = 2, wantExit = false;
-
-  const name = i => M.UTF8ToString(M._web_game_name(i));
+  const modes = document.getElementById('modes');
+  const str = p => M.UTF8ToString(p);
+  const title = s => s.charAt(0) + s.slice(1).toLowerCase();
   const n = M._web_game_count();
+  const saved = JSON.parse(localStorage.getItem('totem-game') || '{}');
+  let which = saved.which >= 0 && saved.which < n ? saved.which : 0;
+  let mode = (saved.modes || {})[which] || 0;
+  const lastMode = saved.modes || {};
+  let wantExit = false;
+
   for (let i = 0; i < n; i++) {
     const b = document.createElement('button');
-    b.textContent = (i + 1) + ' · ' + name(i);
+    b.textContent = title(str(M._web_game_name(i)));
     b.dataset.game = i;
-    b.onclick = () => pick(i);
+    b.onclick = () => pick(i, lastMode[i] || 0);
     games.appendChild(b);
   }
 
   const now = () => performance.now() >>> 0;
   function start() {
     wantExit = false;
-    M._web_start(which, rung, now(), (Math.random() * 0xffffffff) >>> 0, POOL);
+    M._web_start(which, mode, now(), (Math.random() * 0xffffffff) >>> 0, POOL);
+    lastMode[which] = mode;
+    localStorage.setItem('totem-game', JSON.stringify({ which, modes: lastMode }));
+
     document.querySelectorAll('[data-game]').forEach(b => b.classList.toggle('on', +b.dataset.game === which));
-    document.querySelectorAll('[data-rung]').forEach(b => b.classList.toggle('on', +b.dataset.rung === rung));
+    modes.textContent = '';
+    for (let i = 0; i < M._web_mode_count(which); i++) {
+      const b = document.createElement('button');
+      b.textContent = title(str(M._web_mode_name(which, i)));
+      b.classList.toggle('on', i === mode);
+      b.onclick = () => pick(which, i);
+      modes.appendChild(b);
+    }
+    document.getElementById('about').textContent = ABOUT[str(M._web_game_name(which))] || '';
   }
-  function pick(i) { which = i; start(); }
-  document.querySelectorAll('[data-rung]').forEach(b => b.onclick = () => { rung = +b.dataset.rung; start(); });
+  function pick(g, m) {
+    which = (g + n) % n;
+    const mc = M._web_mode_count(which);
+    mode = (m + mc) % mc;
+    start();
+  }
   document.getElementById('restart').onclick = start;
 
   window.addEventListener('keydown', e => {
     if (e.repeat) return;
-    if (e.key >= '1' && e.key <= String(n)) { pick(+e.key - 1); e.preventDefault(); return; }
-    if (e.key === 'F1' || e.key === 'F2' || e.key === 'F3') { rung = +e.key[1]; start(); e.preventDefault(); return; }
-    if (e.key === 'Enter') { start(); e.preventDefault(); return; }
-    if (wantExit) return;
+    switch (e.key) {
+    case 'ArrowLeft': pick(which - 1, lastMode[(which - 1 + n) % n] || 0); e.preventDefault(); return;
+    case 'ArrowRight': pick(which + 1, lastMode[(which + 1) % n] || 0); e.preventDefault(); return;
+    case 'ArrowUp': pick(which, mode - 1); e.preventDefault(); return;
+    case 'ArrowDown': pick(which, mode + 1); e.preventDefault(); return;
+    case 'Enter': start(); e.preventDefault(); return;
+    }
+    if (wantExit || e.metaKey) return; // leave the browser's own shortcuts alone
 
-    const m = e.code.match(/^Key([A-Z])$/);
+    const m = e.code.match(/^(?:Key([A-Z])|Digit([0-9])|Numpad([0-9]))$/);
     if (!m) return;
-    const ch = m[1].charCodeAt(0);
-    const half = M._web_char_half(ch);
-    if (half < 0) return;
-    if (e.metaKey) return; // leave the browser's own shortcuts alone
+    const ch = (m[1] || m[2] || m[3]).charCodeAt(0);
     const mods = (e.ctrlKey ? MOD.CTRL : 0) | (e.altKey ? MOD.ALT : 0) | (e.shiftKey ? MOD.SHIFT : 0);
-    M._web_key(now(), half, ch, mods);
+    M._web_key(now(), ch, mods);
     e.preventDefault();
   });
 
@@ -130,6 +165,7 @@ createGame().then(M => {
     }
 
     for (const i of [0, 1, 2, 3, 4]) document.getElementById('s' + i).textContent = M._web_stat(i);
+    document.getElementById('s9').textContent = M._web_stat(9) + 'ms';
     document.getElementById('s8').textContent = (M._web_stat(8) / 1000).toFixed(1) + 's';
     requestAnimationFrame(frame);
   }

@@ -97,6 +97,9 @@ static bool decode(int c, struct game_input *in) {
         in->ch = (char)c;
     } else if (c >= 'a' && c <= 'z') {
         in->ch = (char)(c - 'a' + 'A');
+    } else if (c >= '0' && c <= '9') {
+        in->ch = (char)c;
+        return true;
     } else {
         return false;
     }
@@ -112,83 +115,107 @@ static bool decode(int c, struct game_input *in) {
     return true;
 }
 
+static void type_text(struct game *g, uint32_t at, const char *text, uint8_t mods) {
+    for (const char *c = text; *c; c++) {
+        struct game_input in;
+        int half = game_char_half(*c);
+
+        memset(&in, 0, sizeof(in));
+        in.at = at;
+        in.ch = *c;
+        in.mods = mods;
+        in.half = (uint8_t)(half < 0 ? 0 : half);
+        game_key(g, &in);
+    }
+}
+
 int main(int argc, char **argv) {
     struct game g;
     struct game_fb fb;
-    uint8_t rung = RUNG_LETTER;
     int which = 0;
+    int mode_ix = 0;
     uint32_t seed = now_ms();
     bool autoplay = false;
     bool quiet = false;
-    int auto_frames = 3000;
-    int auto_ms = 250;
+    int auto_secs = 300;
+    int auto_ms = 1000;
+    int char_ms = 200;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-g") && i + 1 < argc) {
             which = atoi(argv[++i]);
-        } else if (!strcmp(argv[i], "-r") && i + 1 < argc) {
-            rung = (uint8_t)atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-m") && i + 1 < argc) {
+            mode_ix = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-s") && i + 1 < argc) {
             seed = (uint32_t)strtoul(argv[++i], NULL, 0);
         } else if (!strcmp(argv[i], "-a")) {
             autoplay = true;
-        } else if (!strcmp(argv[i], "-n") && i + 1 < argc) {
-            auto_frames = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-t") && i + 1 < argc) {
+            auto_secs = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-i") && i + 1 < argc) {
             auto_ms = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "-c") && i + 1 < argc) {
+            char_ms = atoi(argv[++i]);
         } else if (!strcmp(argv[i], "-q")) {
             quiet = true;
         } else {
-            fprintf(stderr, "usage: %s [-g game] [-r 1..3] [-s seed] [-a [-i ms] [-n frames] [-q]]\n", argv[0]);
+            fprintf(stderr,
+                    "usage: %s [-g game] [-m mode] [-s seed] [-a [-i ms] [-c ms] [-t secs] [-q]]\n",
+                    argv[0]);
+            for (int k = 0; k < game_count; k++) {
+                fprintf(stderr, "  -g %d %-8s modes:", k, game_list[k]->name);
+                for (int m = 0; m < game_list[k]->mode_count; m++) {
+                    fprintf(stderr, " %d=%s", m, game_mode_name(game_list[k]->modes[m]));
+                }
+                fprintf(stderr, "\n");
+            }
             return 2;
         }
-    }
-    if (rung < RUNG_HAND) {
-        rung = RUNG_HAND;
-    }
-    if (rung > RUNG_CHORD) {
-        rung = RUNG_CHORD; /* rung 4 is combos: firmware only */
     }
 
     if (which < 0 || which >= game_count) {
         which = 0;
     }
-    game_start(&g, game_list[which], rung, now_ms(), seed);
-    g.mod_pool = SIM_MOD_POOL;
-    game_new_prompt(&g, GAME_LEFT);
-    game_new_prompt(&g, GAME_RIGHT);
+    if (mode_ix < 0 || mode_ix >= game_list[which]->mode_count) {
+        mode_ix = 0;
+    }
+    game_start(&g, game_list[which], game_list[which]->modes[mode_ix], SIM_MOD_POOL, now_ms(),
+               seed);
 
     if (autoplay) {
-        /* A headless smoke run: a perfect player who can answer a prompt every
-           `auto_ms` milliseconds. Sweeping that interval is how we find out
-           what reaction speed each rung really demands. */
+        /* A headless run with a perfect player who is only so quick: it
+           decides, and its keys land `auto_ms` later, plus `char_ms` for each
+           character after the first. What it decided can be stale by then,
+           as a person's would be. Sweeping auto_ms is how we find out how
+           long a player of a given speed lasts. */
         uint32_t t = g.now;
-        uint32_t next = g.now;
+        uint32_t end = t + (uint32_t)auto_secs * 1000u;
+        uint32_t land = 0;
+        bool pending = false;
+        char text[sizeof(g.prompt[0].text)];
+        uint8_t mods = 0;
+        uint32_t peak_budget = g.budget;
+        uint16_t low_budget = g.budget;
 
-        for (int i = 0; i < auto_frames && !g.over; i++) {
-            t += 33;
+        while (t < end && !g.over) {
+            t += 16;
             game_tick(&g, t);
-            while (next <= t && !g.over) {
-                int dir = g.def->hint ? g.def->hint(&g) : 0;
+            if (pending && t >= land) {
+                type_text(&g, t, text, mods);
+                pending = false;
+            }
+            if (!pending && !g.over) {
+                int slot = g.def->hint ? g.def->hint(&g) : -1;
 
-                next += (uint32_t)auto_ms;
-                if (!dir) {
-                    continue;
+                if (slot >= 0 && (g.prompt[slot].flags & PROMPT_ON)) {
+                    memcpy(text, g.prompt[slot].text, sizeof(text));
+                    mods = g.prompt[slot].mods;
+                    land = t + (uint32_t)auto_ms + (uint32_t)(g.prompt[slot].len - 1) * char_ms;
+                    pending = true;
                 }
-                {
-                    struct game_input in;
-                    int side = dir < 0 ? GAME_LEFT : GAME_RIGHT;
-
-                    memset(&in, 0, sizeof(in));
-                    in.at = t;
-                    in.half = (uint8_t)side;
-                    /* At rung 1 the prompt names no letter, so the bot plays
-                       one from the right hand, as a person would. */
-                    in.ch = g.prompt[side].ch ? g.prompt[side].ch
-                                              : (side == GAME_LEFT ? 'S' : 'E');
-                    in.mods = g.prompt[side].mods;
-                    game_key(&g, &in);
-                }
+            }
+            if (g.budget < low_budget) {
+                low_budget = g.budget;
             }
         }
         if (!quiet) {
@@ -197,14 +224,15 @@ int main(int argc, char **argv) {
                 for (int x = 0; x < GAME_W; x++) {
                     int top = fb_get(&fb, x, y), bot = fb_get(&fb, x, y + 1);
 
-                    fputs(top && bot ? "\u2588" : top ? "\u2580" : bot ? "\u2584" : " ",
+                    fputs(top && bot ? "█" : top ? "▀" : bot ? "▄" : " ",
                           stdout);
                 }
                 fputc('\n', stdout);
             }
         }
-        printf("rung=%u every=%dms lived=%.1fs score=%u hits=%u best=%u died=%d\n", g.rung,
-               auto_ms, (t - g.started) / 1000.0, g.score, g.hits, g.best_streak, g.over);
+        printf("%s/%s every=%dms lived=%.1fs score=%u hits=%u misses=%u pace=%u..%u died=%d\n",
+               g.def->name, game_mode_name(g.mode), auto_ms, (t - g.started) / 1000.0, g.score,
+               g.hits, g.misses, (unsigned)peak_budget, (unsigned)low_budget, g.over);
         return 0;
     }
 
@@ -237,8 +265,8 @@ int main(int argc, char **argv) {
 
         game_draw(&g, &fb);
         snprintf(status, sizeof(status),
-                 " %s  rung %u  hits %u  miss %u  best %u   [esc quits]", g.def->name,
-                 g.rung, g.hits, g.misses, g.best_streak);
+                 " %s  %s  pace %ums  hits %u  miss %u  best %u   [esc quits]", g.def->name,
+                 game_mode_name(g.mode), g.budget, g.hits, g.misses, g.best_streak);
         present(&fb, status);
 
         {
