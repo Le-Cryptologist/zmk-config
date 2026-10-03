@@ -1,8 +1,9 @@
 # Key-press recorder
 
 Streams what the keyboard does to a second USB serial port on the dongle, one
-line per event, so typing can be analysed on the host. Off at boot; toggled by
-the `&rec_toggle` behavior (the Z+X combo on this keymap) and silent unless a program on the
+line per event, so typing can be analysed on the host. Off at boot unless
+`CONFIG_ZMK_RECORDER_ON_AT_BOOT=y` (this keymap sets it); toggled by the
+`&rec_toggle` behavior (the Z+X combo on this keymap) and silent unless a program on the
 host has the port open.
 
 | Line | Meaning |

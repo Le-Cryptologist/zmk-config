@@ -16,10 +16,12 @@ Everything upstream does, plus three things of my own:
   actually sent, and a plain-language caption for the newest press.
   [How it works, and how to make it speak your keymap →](config/boards/shields/totem_display/README.md)
 - **A key-press recorder** — an optional USB serial stream of timed key events
-  for analysing your own typing. Off at boot, toggled by a combo.
+  for analysing your own typing. Toggled by a combo; on or off at boot by a
+  Kconfig option.
   [Line format →](config/recorder/README.md)
-- **My keymap**: Hyper key, home-row mods, combos, a Bridge layer for
-  one-handed navigation and a magic number layer. See `config/totem.keymap`
+- **My keymap**: Hyper key, home-row mods, combos, a Text layer for moving,
+  selecting and deleting by word and line, a one-handed Nav layer and a magic
+  number layer. See `config/totem.keymap`
   and the diagram below.
 
 Fork away. The screen's naming tables and the keymap are the two files worth

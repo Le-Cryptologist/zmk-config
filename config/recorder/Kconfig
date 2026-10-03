@@ -9,6 +9,15 @@ config ZMK_RECORDER
           sent until recording is switched on with the toggle behavior, and
           nothing is sent while no program on the host has the port open.
 
+config ZMK_RECORDER_ON_AT_BOOT
+        bool "Start with recording switched on"
+        depends on ZMK_RECORDER
+        help
+          Recording is on at every power-up instead of off, so it can't be
+          forgotten; the toggle behavior switches it off for the session. Lines
+          still only leave the board while a program on the host has the port
+          open.
+
 config ZMK_BEHAVIOR_RECORDER_TOGGLE
         bool
         default $(dt_compat_enabled,$(DT_COMPAT_ZMK_BEHAVIOR_RECORDER_TOGGLE))

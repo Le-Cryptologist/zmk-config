@@ -7,7 +7,8 @@
  * That record is what the hold-tap, combo and idle timings get tuned against.
  *
  * Two gates, both of which have to be open before a key event leaves the board:
- * recording has to be switched on (off at every boot), and a program on the Mac
+ * recording has to be switched on (off at boot unless
+ * CONFIG_ZMK_RECORDER_ON_AT_BOOT), and a program on the Mac
  * has to have the port open (DTR asserted). Close the collector and the board
  * stops sending immediately, even with recording still on.
  *
@@ -54,7 +55,7 @@ static const struct device *const port = DEVICE_DT_GET(DT_CHOSEN(zmk_recorder_ua
 
 K_MUTEX_DEFINE(recorder_lock);
 
-static bool recording;
+static bool recording = IS_ENABLED(CONFIG_ZMK_RECORDER_ON_AT_BOOT);
 static bool listening;
 static uint32_t dropped;
 

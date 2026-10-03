@@ -18,10 +18,11 @@ the whole screen is one canvas drawn pixel by pixel in
   own corner like a health bar. The percentage is drawn as an inversion so it
   stays readable over both the full and the empty part of the gauge. A half
   that has not reported yet shows `--`.
-- **The middle.** The active layer in a badge, with a dot to its left while the
-  key recorder is running (hollow and blinking when nothing on the host is
-  listening). The badge switches to narrow letters rather than growing into the
-  batteries.
+- **The middle.** The active layer in a badge. It switches to narrow letters
+  rather than growing into the batteries.
+- **The bottom-right corner.** The key recorder: a steady dot while it is on and
+  the host is collecting, a steady ring while it is on but nothing on the host is
+  listening, and a blinking dot while it is off.
 - **The line.** Everything the keyboard has actually sent, newest on the right.
   Typed characters run together as text; anything with a modifier on it becomes
   a chip — `⌘C`, `✦4` — and a repeat counts up (`⌫ ×3`) instead of filling the

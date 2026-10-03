@@ -10,14 +10,13 @@
    Named rather than numbered, so the rest of the file reads in English.
    Kept deliberately short: every extra layer is another thing to remember. */
 #define BASE   0
-#define SYM    1
+#define TEXT   1   // hold the right inner thumb: arrows + held modifiers, for editing
 #define NUM    2
 #define NAV    3
-#define BRIDGE 4   // top letter row -> number row, "normal keyboard" mode
-#define MOUSE  5   // toggled by the Smart Mouse combo, exits by itself
-#define HYPER  6
-#define FN     7
-#define MAGIC  8   // both spaces at once -> numbers on the home row, symbols above
+#define MOUSE  4   // toggled by the Smart Mouse combo, exits by itself
+#define HYPER  5
+#define FN     6
+#define MAGIC  7   // both spaces at once -> numbers on the home row, symbols above
 
 #define KEYS_L LT0 LT1 LT2 LT3 LT4 LM0 LM1 LM2 LM3 LM4 LB0 LB1 LB2 LB3 LB4 LB5
 #define KEYS_R RT0 RT1 RT2 RT3 RT4 RM0 RM1 RM2 RM3 RM4 RB0 RB1 RB2 RB3 RB4 RB5
@@ -291,7 +290,7 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
             // Keys that don't cancel the app switcher: the Nav arrows (so you
             // can steer the window list) and both spaces (so holding Shift for
             // a reverse cycle doesn't drop you out).
-            ignored-key-positions = <LM3 LM2 LM1 LM0 LH1 RH1>;
+            ignored-key-positions = <LM4 LM3 LM2 LM1 LH1 RH1>;
         };
 
         hold_sticky: hold_sticky {
@@ -372,7 +371,7 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
             bindings = <&tog MOUSE>, <&none>, <&tog MOUSE>;
 
             ignored-key-positions =
-                <LT1 LT2 LH0 LH1 RT1 RT2 RT3 RM0 RM1 RM2 RM3 RM4 RB1 RB2 RB3 RH0 RH1>;
+                <LT1 LT2 LH0 LH1 RT1 RT2 RT3 RM0 RM1 RM2 RM3 RM4 RB1 RB2 RB3 RH0 RH1 RH2>;
             ignored-layers = <MOUSE NAV FN>;
         };
     };
@@ -396,17 +395,36 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
                 &kp Q         &kp W        &kp F          &kp P        &kp B      &kp J                    &kp L          &kp U          &kp Y         &kp SQT
                 &hml LCTRL A  &hml LALT R  &hml LSHIFT S  &hml LGUI T  &kp G      &kp M                    &hmr LGUI N    &hmr LSHIFT E  &hmr LALT I   &hmr LCTRL O
 &esc_hyper HYPER ESC  &kp Z   &kp X        &kp C          &kp D        &kp V      &kp K                    &kp H          &comma_semic   &dot_colon    &ex_que          &mo FN
-                             &num_bspc NUM BSPC  &spcl LSHIFT SPACE  &lt NAV TAB   &lt SYM ENTER  &spcr LSHIFT SPACE  &smart_num NUM 0
+                             &num_bspc NUM BSPC  &spcl LSHIFT SPACE  &lt NAV TAB   &lt TEXT ENTER  &spcr LSHIFT SPACE  &smart_num NUM 0
             >;
         };
 
-        Sym {
-            display-name = "Sym";
+        // v10 — the Text layer, replacing Sym (never used once; the combos do
+        // its job). Hold the right inner thumb; a tap is still Enter.
+        //
+        // Arrows sit on N E I O exactly as on Hyper and the Apple keyboards, and
+        // the left home row is the four modifiers in the home-row-mod order —
+        // but plain ones, so they are held the instant they go down with no
+        // hold-tap to wait on. Everything else is the Mac's own shortcuts:
+        //
+        //              plain       + Alt (R)    + Cmd (T)
+        //   left/right character   word         start/end of line
+        //   up/down    line        paragraph    top/bottom of document
+        //   Backspace  character   word         back to start of line
+        //   Delete     character   word         -
+        //
+        // Add Shift (S) to any of them and it selects instead of moving. The
+        // left thumb is a plain Backspace (so it repeats when held) and the
+        // left space a forward Delete. The bottom row is Nav's: undo, cut,
+        // copy, clipboard history, paste. The U+Y Backspace and Y+' Delete
+        // combos are live here too.
+        Text {
+            display-name = "Text";
             bindings = <
-        &trans  &kp AT     &kp HASH         &kp DLLR         &kp PRCNT    &kp CARET      &kp PLUS          &kp ASTRK        &kp AMPERSAND  &trans
-        &trans  &kp LBKT   &hml LCTRL LBRC  &hml LSHFT LPAR  &kp LT       &kp GT         &hmr LSHIFT RPAR  &hmr LCTRL RBRC  &kp RBKT       &kp SEMI
-&trans  &trans  &kp GRAVE  &kp BSLH         &kp EQUAL        &kp TILDE    &kp UNDER      &kp MINUS         &kp SLASH        &kp PIPE       &trans    &trans
-                           &trans           &kp DEL          &trans       &trans         &trans            &trans
+        &none       &none      &none       &none      &none      &none  &none     &none     &none   &none
+        &kp LCTRL   &kp LALT   &kp LSHFT   &kp LGUI   &none      &none  &kp LEFT  &kp DOWN  &kp UP  &kp RIGHT
+&trans  &undo_redo  &kp LG(X)  &kp LG(C)   &kp LG(LS(V))  &kp LG(V)  &none  &none     &none     &none   &none  &trans
+                               &kp BSPC    &kp DEL    &trans     &trans &trans    &trans
             >;
         };
 
@@ -436,6 +454,11 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
         // you only touch when both hands are on the keyboard — media, volume,
         // scrolling, page movement, Backspace and Delete on the thumbs.
         //
+        // v10 — the arrows are a mirror of N E I O by finger, not by direction:
+        // index = left, middle = down, ring = up, pinky = right, the same jobs
+        // those fingers do on the right hand. They used to sit one key inward
+        // (R S T G), which matched neither hand. App windows moved to G.
+        //
         // Note that no combo is active on this layer any more (see combos.dtsi):
         // with arrows sitting on the home row, the left-hand combos fired
         // constantly by accident.
@@ -443,35 +466,30 @@ ZMK_HOLD_TAP(esc_hyper, bindings = <&mo>, <&kp>; flavor = "tap-preferred";
             display-name = "Nav";
             bindings = <
         &swapper       &kp LG(LS(N3))  &kp LG(LS(N4))  &kp LG(LS(N5))  &kp LG(LC(LS(N4)))   &kp LC(LEFT)  &kp LC(UP)        &kp LC(RIGHT)  &kp PG_UP      &kp PG_DN
-        &kp LG(GRAVE)  &kp LEFT        &kp DOWN        &kp UP          &kp RIGHT            &kp C_PREV    &kp C_PLAY_PAUSE  &kp C_NEXT     &kp C_VOL_DN   &kp C_VOL_UP
+        &kp RIGHT      &kp UP          &kp DOWN        &kp LEFT        &kp LG(GRAVE)        &kp C_PREV    &kp C_PLAY_PAUSE  &kp C_NEXT     &kp C_VOL_DN   &kp C_VOL_UP
 &trans  &undo_redo     &kp LG(X)       &kp LG(C)       &kp LG(LS(V))   &kp LG(V)            &kp C_MUTE    &msc SCRL_LEFT    &msc SCRL_DOWN &msc SCRL_UP   &msc SCRL_RIGHT  &trans
                                        &trans          &trans          &trans               &kp BACKSPACE &kp DELETE        &trans
             >;
         };
 
-        // "Normal keyboard" mode. Toggled on and off by the Q+W combo — the
-        // dongle screen shows "Bridge" while it's live so you can't get lost.
-        // Top letter row becomes the number row, shift gives !@#$%^&*() exactly
-        // where they sit on a laptop. Everything else is untouched.
-        Bridge {
-            display-name = "Bridge";
-            bindings = <
-        &kp N1  &kp N2  &kp N3  &kp N4  &kp N5     &kp N6  &kp N7  &kp N8  &kp N9  &kp N0
-        &trans  &trans  &trans  &trans  &trans     &trans  &trans  &trans  &trans  &trans
-&trans  &trans  &trans  &trans  &trans  &trans     &trans  &trans  &trans  &trans  &trans  &trans
-                        &trans  &trans  &trans     &trans  &trans  &trans
-            >;
-        };
-
-        // Reached by the Smart Mouse combo (F+P). Right hand drives the pointer,
-        // bottom row clicks. Hold Nav for a fast cursor, Fn for precision.
+        // Reached by the Smart Mouse combo (F+P). Right fingers drive the
+        // pointer, right thumbs click, so a thumb can hold the button down while
+        // the fingers move: that is click-and-drag. Hold Nav for a fast cursor,
+        // Fn for precision.
+        //
+        // v10 layout: the buttons sit across the thumbs the way they sit on a
+        // mouse — left, middle, right. Scrolling is the most frequent thing
+        // here, so it is on the index finger above and below the cursor-left
+        // key; Page Up/Down are the ring finger's, above and below cursor-right;
+        // End (bottom of the page) is under cursor-down. Sideways scroll stays
+        // on the outer keys.
         Mouse {
             display-name = "Mouse";
             bindings = <
-        &trans  &trans  &trans  &trans  &trans     &trans   &kp PG_UP   U_MS_U     &kp PG_DN  &trans
-        &trans  &trans  &trans  &trans  &trans     U_WH_L   U_MS_L      U_MS_D     U_MS_R     U_WH_R
-&trans  &trans  &trans  &trans  &trans  &trans     &trans   &mkp LCLK   &mkp MCLK  &mkp RCLK  &trans  &trans
-                        &trans  &trans  &trans     U_WH_U   U_WH_D      &trans
+        &trans  &trans  &trans  &trans  &trans     &trans     U_WH_U     U_MS_U     &kp PG_UP  &trans
+        &trans  &trans  &trans  &trans  &trans     U_WH_L     U_MS_L     U_MS_D     U_MS_R     U_WH_R
+&trans  &trans  &trans  &trans  &trans  &trans     &trans     U_WH_D     &kp END    &kp PG_DN  &trans  &trans
+                        &trans  &trans  &trans     &mkp LCLK  &mkp MCLK  &mkp RCLK
             >;
         };
 

@@ -12,12 +12,13 @@
  * The layout, top to bottom:
  *
  *   row 0    battery percentage in each corner, in a box that drains toward
- *            that corner like a health bar; recorder dot and layer badge
- *            centred between them
+ *            that corner like a health bar; layer badge centred between
+ *            them
  *   rows 12+ the line: what the keyboard has been sending, newest on the right,
  *            shortcuts in chips, typed characters as text, held modifiers as an
  *            inverted chip at the right edge
  *   row 47   what the newest thing on the line is called, in words
+ *   corner   the recorder, bottom right
  *
  * SPDX-License-Identifier: MIT
  */
@@ -477,16 +478,26 @@ static int layer_pill(struct fb *f, int x, int y, int max) {
     return w;
 }
 
-static void centre_group(struct fb *f, int drop, bool show_dot) {
-    int max = CENTRE_X1 - CENTRE_X0 - (show_dot ? 8 : 0);
-    int w = layer_pill(NULL, 0, 0, max) + (show_dot ? 5 + GAP : 0);
-    int x = CENTRE_X0 + (CENTRE_X1 - CENTRE_X0 - w) / 2;
+static void centre_group(struct fb *f, int drop) {
+    int max = CENTRE_X1 - CENTRE_X0;
+    int w = layer_pill(NULL, 0, 0, max);
 
-    if (show_dot) {
-        fb_bitmap(f, view.listening ? rec_dot : rec_ring, 5, 5, x, 3 + drop, 1);
-        x += 5 + GAP;
+    layer_pill(f, CENTRE_X0 + (max - w) / 2, drop, max);
+}
+
+/* The recorder, in the bottom-right corner. It is meant to be on, so on is
+   quiet: a steady dot while the Mac is collecting, a steady ring while nothing
+   on the Mac is listening. Off is the state worth noticing, so it blinks. */
+static void recorder_corner(struct fb *f) {
+#if IS_ENABLED(CONFIG_ZMK_RECORDER)
+    const int x = SCREEN_W - 6, y = SCREEN_H - 6;
+
+    if (view.recording) {
+        fb_bitmap(f, view.listening ? rec_dot : rec_ring, 5, 5, x, y, 1);
+    } else if (view.blink) {
+        fb_bitmap(f, rec_dot, 5, 5, x, y, 1);
     }
-    layer_pill(f, x, drop, max);
+#endif
 }
 
 /* The modifiers being held, as an inverted chip sitting at the right edge of
@@ -693,7 +704,8 @@ static void render(void) {
     if (el < LAYER_MS) {
         drop = -(11 * (1024 - ease_out(el, LAYER_MS))) / 1024;
     }
-    centre_group(&f, drop, view.recording && (view.listening || view.blink));
+    centre_group(&f, drop);
+    recorder_corner(&f);
 
     edge = pending_pill(&f, now);
     fb_clip(&line, 0, BAND_Y0, edge, BAND_Y1);
@@ -1006,6 +1018,11 @@ int zmk_widget_totem_screen_init(struct zmk_widget_totem_screen *widget, lv_obj_
 
     view.bat[0] = view.bat[1] = BAT_UNKNOWN;
     snprintf(view.layer, sizeof(view.layer), "%s", "Base");
+#if IS_ENABLED(CONFIG_ZMK_RECORDER)
+    /* The recorder may be on from boot, before anything has announced it. */
+    view.recording = zmk_recorder_is_recording();
+    view.listening = zmk_recorder_is_listening();
+#endif
 
     widget->obj = lv_canvas_create(parent);
     canvas = widget->obj;

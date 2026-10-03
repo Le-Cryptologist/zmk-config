@@ -40,8 +40,8 @@
    in a row fired a symbol combo. The right-hand symbol combos stay live on Num
    because you genuinely want plus and minus while typing figures. */
 
-/* Horizontal combos - left hand */
-ZMK_COMBO(bridge, &tog BRIDGE, LT4 LT3,  BASE BRIDGE, COMBO_TERM_FAST, COMBO_IDLE_FAST)
+/* Horizontal combos - left hand. The outermost top pair toggled the Bridge
+   layer until v10, when Bridge was removed (never used); it is free. */
 ZMK_COMBO(undo,   &undo_redo,  LT3 LT2,  BASE,        COMBO_TERM_FAST, COMBO_IDLE_FAST)
 ZMK_COMBO(mouse,  &smart_mouse, LT2 LT1, BASE,        COMBO_TERM_FAST, COMBO_IDLE_FAST)
 
@@ -78,9 +78,15 @@ ZMK_COMBO(paste, &kp LG(V),    LB2 LB1,  BASE, COMBO_TERM_FAST, COMBO_IDLE_FAST)
    The new pair is a letter combination that essentially does not occur in
    English, so it needs no idle guard and works the instant you want it, with a
    generous press window on top. Delete keeps the old conservative timing — it is
-   never urgent, and its pair does occur in real words. */
-ZMK_COMBO(bspc,  &kp BSPC,     RT2 RT3,  BASE NUM, COMBO_TERM_EDIT, COMBO_IDLE_NONE)
-ZMK_COMBO(del,   &kp DEL,      RT3 RT4,  BASE NUM, COMBO_TERM_FAST, COMBO_IDLE_FAST)
+   never urgent, and its pair does occur in real words.
+
+   v10: both are live on every layer where their two keys are not something
+   else you would press together — Base, Num, Text and Magic. On Text those keys
+   are blank, so the combo is the only thing they do; on Magic they are * ( and
+   ( ), and Backspace keeps a num-word alive. Not on Nav or Mouse, where the
+   same keys switch desktops or move the pointer and page. */
+ZMK_COMBO(bspc,  &kp BSPC,     RT2 RT3,  BASE NUM TEXT MAGIC, COMBO_TERM_EDIT, COMBO_IDLE_NONE)
+ZMK_COMBO(del,   &kp DEL,      RT3 RT4,  BASE NUM TEXT MAGIC, COMBO_TERM_FAST, COMBO_IDLE_FAST)
 
 /* Horizontal combos - right hand */
 ZMK_COMBO(lpar,  &lpar_lt,     RM1 RM2,  BASE NUM, COMBO_TERM_FAST, COMBO_IDLE_FAST, LS(LGUI), KEYS_L)
